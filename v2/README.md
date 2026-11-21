@@ -24,7 +24,12 @@ different servers sharing state risks cross-server admission. The plugin
 requires an explicit namespace because stock V2 does not expose a stable host
 origin in its plugin context. Non-default workspaces fail closed: stock
 `session.get` strips `workspaceID`, so their placement cannot be verified.
-Sessions without a matching persisted execution agent also fail closed.
+For sessions with a persisted agent, it must match the native invocation.
+When the session omits `agent`, the native invocation must match the
+location-scoped selected default (first selectable entry from stock 2.3.2
+`agent.list`) before and after approval and again before admission. An empty,
+unavailable or changed default fails closed; changing the default can defer
+an already pending reminder until its original agent is selected again.
 
 ## Tools and persistence
 

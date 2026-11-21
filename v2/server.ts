@@ -42,8 +42,21 @@ export function createTimerPlugin(control?: {
         controller.signal.throwIfAborted()
         signal?.throwIfAborted()
         if (session.id !== sessionID || session.location.directory !== location.directory ||
-            session.projectID !== location.project.id || session.agent !== agent || session.revert)
+            session.projectID !== location.project.id || session.revert)
           throw new Error("Session placement or execution agent changed/unavailable")
+        if (session.agent !== undefined) {
+          if (session.agent !== agent) throw new Error("Session execution agent changed/unavailable")
+        } else {
+          // Agent.Service.list puts the selected default first in stock 2.3.2.
+          // An implicit session must match that selectable agent, not any agent in the list.
+          const agents = await ctx.agent.list({ location: { directory: location.directory } }, { signal: requestSignal(signal) })
+          controller.signal.throwIfAborted()
+          signal?.throwIfAborted()
+          const selected = agents.data[0]
+          if (agents.location.directory !== location.directory || !selected || selected.id !== agent ||
+              selected.mode === "subagent" || selected.hidden)
+            throw new Error("Session default execution agent changed/unavailable")
+        }
         return session
       }
       const host = {

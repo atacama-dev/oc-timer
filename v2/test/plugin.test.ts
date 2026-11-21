@@ -20,8 +20,14 @@ async function fixture() {
   const tools = new Map<string, { input: Schema.Codec<any, any>; execute: (input: any, call: any) => Promise<{ content?: string }> }>()
   const approvals: unknown[] = []
   const admissions: any[] = []
+  const agentListCalls: unknown[] = []
   let directory = "/project"
-  let agent = "build"
+  let agent: string | undefined = "build"
+  let defaultAgent = "build"
+  let agentLocation = "/project"
+  let selectedAvailable = true
+  let selectedHidden = false
+  let selectedMode: "primary" | "subagent" = "primary"
   let busy = false
   let now = 1000
   let scheduler!: Scheduler
@@ -39,6 +45,7 @@ async function fixture() {
     options: { namespace: "isolated-test-server" },
     location: { directory: "/project", project: { id: "project", directory: "/project", canonical: "/project" } },
     session, permission,
+    agent: { list: async (input: unknown) => { agentListCalls.push(input); return { location: { directory: agentLocation }, data: selectedAvailable ? [{ id: defaultAgent, mode: selectedMode, hidden: selectedHidden }] : [] } } },
     tool: { transform: async (register: (editor: any) => void) => {
       register({ add: (tool: any) => tools.set(tool.name, tool) })
       return { dispose: async () => {} }
@@ -49,8 +56,91 @@ async function fixture() {
   if (cleanup) cleanups.push(cleanup)
   const call = { sessionID: "ses_1", agent: "build", messageID: "msg_1", id: "call_1", signal: new AbortController().signal }
   const run = async (name: string, input: any, context = call) => JSON.parse((await tools.get(name)!.execute(input, context)).content!)
-  return { root, tools, run, approvals, admissions, session, permission, call, scheduler, advance: (ms: number) => { now += ms }, setDirectory: (value: string) => { directory = value }, setAgent: (value: string) => { agent = value }, setBusy: (value: boolean) => { busy = value } }
+  return { root, tools, run, approvals, admissions, agentListCalls, session, permission, call, scheduler, advance: (ms: number) => { now += ms }, setDirectory: (value: string) => { directory = value }, setAgent: (value: string | undefined) => { agent = value }, setDefault: (value: string) => { defaultAgent = value }, setAgentLocation: (value: string) => { agentLocation = value }, setSelectedAvailable: (value: boolean) => { selectedAvailable = value }, setSelectedHidden: (value: boolean) => { selectedHidden = value }, setSelectedMode: (value: "primary" | "subagent") => { selectedMode = value }, setBusy: (value: boolean) => { busy = value } }
 }
+
+test("implicit session agent verifies native invocation against the current selected default", async () => {
+  const f = await fixture()
+  f.setAgent(undefined)
+  const timer = await f.run("wake_in", { delay_seconds: 1, reason: "default agent" })
+  expect(timer.agent).toBe("build")
+  expect(f.agentListCalls).toEqual([{ location: { directory: "/project" } }, { location: { directory: "/project" } }])
+  expect(f.approvals).toHaveLength(1)
+  expect((await f.run("wake_list", {}))[0].id).toBe(timer.id)
+  f.advance(2000)
+  await f.scheduler.tick()
+  expect(f.admissions).toHaveLength(1)
+  expect(f.admissions[0]).toMatchObject({ sessionID: "ses_1", delivery: "queue", resume: true })
+  expect((await f.run("wake_list", {}))[0].state).toBe("accepted")
+  const cancel = await f.run("wake_in", { delay_seconds: 60, reason: "cancel" })
+  expect(await f.run("wake_cancel", { timer_id: cancel.id })).toEqual({ cancelled: true })
+})
+
+test("implicit agent rejects an invocation not matching the selected default before approval", async () => {
+  const f = await fixture()
+  f.setAgent(undefined)
+  f.setDefault("reviewer")
+  await expect(f.run("wake_in", { delay_seconds: 1, reason: "wrong agent" })).rejects.toThrow("agent")
+  expect(f.approvals).toHaveLength(0)
+  expect(await f.run("wake_list", {}, { ...f.call, agent: "reviewer" })).toEqual([])
+})
+
+test("explicit persisted agent still rejects a mismatched native invocation", async () => {
+  const f = await fixture()
+  await expect(f.run("wake_in", { delay_seconds: 1, reason: "wrong agent" }, { ...f.call, agent: "reviewer" })).rejects.toThrow("agent")
+  expect(f.approvals).toHaveLength(0)
+  expect(await f.run("wake_list", {})).toEqual([])
+})
+
+test("implicit agent fails closed without a selectable location-scoped default", async () => {
+  const f = await fixture()
+  f.setAgent(undefined)
+  f.setSelectedAvailable(false)
+  await expect(f.run("wake_in", { delay_seconds: 1, reason: "missing" })).rejects.toThrow("default")
+  f.setSelectedAvailable(true)
+  f.setSelectedHidden(true)
+  await expect(f.run("wake_in", { delay_seconds: 1, reason: "hidden" })).rejects.toThrow("default")
+  f.setSelectedHidden(false)
+  f.setSelectedMode("subagent")
+  await expect(f.run("wake_in", { delay_seconds: 1, reason: "subagent" })).rejects.toThrow("default")
+  expect(f.approvals).toHaveLength(0)
+})
+
+test("implicit default change, agent selection and session move fail closed at both boundaries", async () => {
+  const f = await fixture()
+  f.setAgent(undefined)
+  f.permission.assert = async () => { f.setDefault("reviewer") }
+  await expect(f.run("wake_in", { delay_seconds: 1, reason: "changed during approval" })).rejects.toThrow()
+  expect(f.approvals).toHaveLength(0)
+  f.setDefault("build")
+  f.permission.assert = async () => {}
+  const t = await f.run("wake_in", { delay_seconds: 1, reason: "defer on drift" })
+  f.setDefault("reviewer")
+  f.advance(2000)
+  await f.scheduler.tick()
+  expect(f.admissions).toHaveLength(0)
+  expect((await f.run("wake_list", {}, { ...f.call, agent: "reviewer" }))[0].state).toBe("pending")
+  f.setDefault("build")
+  f.setAgent("reviewer")
+  f.advance(6000)
+  await f.scheduler.tick()
+  expect(f.admissions).toHaveLength(0)
+  f.setAgent(undefined)
+  f.setDirectory("/moved")
+  f.advance(6000)
+  await f.scheduler.tick()
+  expect(f.admissions).toHaveLength(0)
+  f.setDirectory("/project")
+  f.setAgentLocation("/other")
+  f.advance(6000)
+  await f.scheduler.tick()
+  expect(f.admissions).toHaveLength(0)
+  f.setAgentLocation("/project")
+  f.advance(6000)
+  await f.scheduler.tick()
+  expect(f.admissions).toHaveLength(1)
+  expect(f.admissions[0].metadata.timerID).toBe(t.id)
+})
 
 test("real package Promise tool contract registers native identity and permission source", async () => {
   const f = await fixture()
