@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "target": "ESNext", "module": "ESNext", "moduleResolution": "Bundler", "strict": true, "noEmit": true, "types": ["bun"], "skipLibCheck": true },
+  "include": ["*.ts", "test/**/*.ts"]
+}
