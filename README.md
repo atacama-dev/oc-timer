@@ -2,7 +2,11 @@
 
 Persistent, one-shot wake-up tools for OpenCode, implemented as a Bun plugin.
 
-## Install
+**OpenCode V2:** see the [V2 installation guide](v2/README.md) for stock
+OpenCode 2.3.2. The V2 plugin is separate from the V1 entrypoint and does not
+migrate existing timers.
+
+## Install for OpenCode V1
 
 From this directory:
 

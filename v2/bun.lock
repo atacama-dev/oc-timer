@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "oc-timer-stock-v2-candidate",
+      "name": "@atacama-dev/oc-timer",
       "dependencies": {
         "@opencode/plugin": "2.3.2",
         "effect": "4.1.0",

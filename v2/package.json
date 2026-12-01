@@ -1,8 +1,17 @@
 {
-  "name": "oc-timer-stock-v2-candidate",
-  "private": true,
+  "name": "@atacama-dev/oc-timer",
+  "version": "0.2.0",
+  "description": "Persistent, one-shot session reminders for OpenCode V2",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atacama-dev/oc-timer.git",
+    "directory": "v2"
+  },
+  "publishConfig": { "access": "public" },
   "type": "module",
   "exports": { ".": "./server.ts" },
+  "files": ["server.ts", "scheduler.ts"],
   "scripts": { "test": "bun test", "typecheck": "tsc --noEmit -p tsconfig.json" },
   "dependencies": { "@opencode/plugin": "2.3.2", "effect": "4.1.0" },
   "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" }

@@ -1,14 +1,16 @@
-# Stock OpenCode 2.3.2 candidate (not installed)
+# oc-timer for OpenCode V2
 
 This directory provides a separate Promise-plugin entrypoint for **stock**
-OpenCode 2.3.2. The repository-root `src/index.ts` and SQLite database format
-remain V1; do not point V2 at that entrypoint.
+OpenCode 2.3.2 and uses Bun's built-in SQLite. The repository-root
+`src/index.ts` and its database format remain V1; do not point V2 at that
+entrypoint.
 
-## Isolated setup after review
+## Install from source
 
-Run `cd v2 && bun install --frozen-lockfile`. Register this **directory** (not
-a TS file) in the V2 `plugins` array, with a stable namespace unique among
-servers sharing a state directory:
+Clone this repository and run `bun install --frozen-lockfile` inside `v2/`.
+Register the `v2/` **directory** (not a TS file) in the V2 `plugins` array.
+Keep the other entries and choose a stable namespace unique among servers
+sharing a state directory:
 
 ```jsonc
 {
@@ -18,7 +20,6 @@ servers sharing a state directory:
 }
 ```
 
-This is an example, not an installation step performed by this candidate.
 Changing the namespace across restarts strands pending timers; reusing it on
 different servers sharing state risks cross-server admission. The plugin
 requires an explicit namespace because stock V2 does not expose a stable host
@@ -30,6 +31,12 @@ location-scoped selected default (first selectable entry from stock 2.3.2
 `agent.list`) before and after approval and again before admission. An empty,
 unavailable or changed default fails closed; changing the default can defer
 an already pending reminder until its original agent is selected again.
+
+## Build the npm tarball
+
+The package is named `@atacama-dev/oc-timer` and is not on the npm registry.
+Run `npm pack` inside `v2/` to build the tarball locally. It includes the
+plugin entrypoint, the scheduler, and this README.
 
 ## Tools and persistence
 
